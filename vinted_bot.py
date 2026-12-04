@@ -6,6 +6,7 @@ Version GitHub Actions : un passage par lancement, webhook dans le secret WEBHOO
 import json
 import os
 import re
+import sys
 import time
 
 import requests
@@ -100,10 +101,14 @@ def chercher(session, mot_cle):
         "catalog_ids": "3661",  # categorie Smartphones (a verifier/ajuster si besoin)
     }
     r = session.get(f"{BASE}/api/v2/catalog/items", params=params, timeout=15)
+    print(f"[{mot_cle}] code HTTP : {r.status_code}")
     if r.status_code in (401, 403):
+        print("Reponse de Vinted :", r.text[:200].replace("\n", " "))
         raise PermissionError("Session expiree ou bloquee")
     r.raise_for_status()
-    return r.json().get("items", [])
+    items = r.json().get("items", [])
+    print(f"[{mot_cle}] {len(items)} annonces recues")
+    return items
 
 
 def envoyer_discord(item):
@@ -133,9 +138,11 @@ def main():
     premiere_passe = not existait  # tout premier lancement : on memorise sans spammer
     session = nouvelle_session()
 
+    reussies = 0
     for mot in RECHERCHES:
         try:
             items = chercher(session, mot)
+            reussies += 1
         except PermissionError:
             session = nouvelle_session()
             continue
@@ -152,6 +159,10 @@ def main():
                 envoyer_discord(item)
                 print("Envoyee :", item.get("title"))
         time.sleep(3)
+
+    if reussies == 0:
+        print("ECHEC : Vinted n'a repondu a aucune recherche (blocage probable).")
+        sys.exit(1)
 
     sauver_vus(vus)
 
